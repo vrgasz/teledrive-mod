@@ -643,7 +643,10 @@ class SyncRepositoryImpl(
         val folderTrashedAt = folderId?.let { folderDao.byId(it)?.trashedAt }
 
         val name = local?.name?.takeIf { choice.keepsLocal { it.name } }
-            ?: manifest?.name ?: existing?.name
+            ?: manifest?.name
+            // Placeholder names from unnamed forwarded media ("file-<id>")
+            // yield to the synthesized name with a proper extension.
+            ?: existing?.name?.takeIf { it != "file-${document.messageId}" }
             ?: document.fileName.ifBlank { "file-${document.messageId}" }
         val mime = MimeTypes.effective(manifest?.mimeType ?: document.mimeType, name)
 

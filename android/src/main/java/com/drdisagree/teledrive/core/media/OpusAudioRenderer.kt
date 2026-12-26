@@ -128,7 +128,7 @@ class OpusAudioRenderer(
             out.flip()
 
             if (!isAtLeastOutputStartTimeUs(inputBuffer.timeUs)) {
-                outputBuffer.addFlag(C.BUFFER_FLAG_DECODE_ONLY)
+                outputBuffer.shouldBeSkipped = true
             }
             return null
         }

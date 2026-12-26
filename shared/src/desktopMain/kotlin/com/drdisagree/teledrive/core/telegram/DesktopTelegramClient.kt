@@ -1414,16 +1414,22 @@ class DesktopTelegramClient(
 
         is TdApi.MessageAudio -> remoteDocument(
             file = body.audio.audio,
-            fileName = body.audio.fileName,
-            mimeType = body.audio.mimeType,
+            fileName = body.audio.fileName.ifBlank {
+                mediaFileName("audio", body.audio.mimeType.ifBlank { "audio/mpeg" })
+            },
+            mimeType = body.audio.mimeType.ifBlank { "audio/mpeg" },
             caption = body.caption?.text.orEmpty(),
             miniThumbnail = body.audio.albumCoverMinithumbnail?.data
         )
 
         is TdApi.MessageVideo -> remoteDocument(
             file = body.video.video,
-            fileName = body.video.fileName,
-            mimeType = body.video.mimeType,
+            // Forwarded videos often carry no file name; without an extension
+            // they were indexed as "file-<id>" and misidentified downstream.
+            fileName = body.video.fileName.ifBlank {
+                mediaFileName("video", body.video.mimeType.ifBlank { "video/mp4" })
+            },
+            mimeType = body.video.mimeType.ifBlank { "video/mp4" },
             caption = body.caption?.text.orEmpty(),
             miniThumbnail = body.video.minithumbnail?.data
         )
@@ -1461,6 +1467,23 @@ class DesktopTelegramClient(
         )
 
         else -> null
+    }
+
+    private fun TdApi.Message.mediaFileName(prefix: String, mimeType: String): String {
+        val extension = when {
+            mimeType.contains("matroska") -> "mkv"
+            mimeType.contains("webm") -> "webm"
+            mimeType.contains("quicktime") -> "mov"
+            mimeType.contains("3gpp") -> "3gp"
+            mimeType.contains("x-msvideo") -> "avi"
+            mimeType.contains("mpeg") && prefix == "audio" -> "mp3"
+            mimeType.contains("ogg") -> "ogg"
+            mimeType.contains("flac") -> "flac"
+            mimeType.contains("wav") -> "wav"
+            mimeType.contains("mp4") && prefix == "audio" -> "m4a"
+            else -> "mp4"
+        }
+        return "$prefix-$id.$extension"
     }
 
     private fun TdApi.Message.voiceNoteFileName(mimeType: String): String {
