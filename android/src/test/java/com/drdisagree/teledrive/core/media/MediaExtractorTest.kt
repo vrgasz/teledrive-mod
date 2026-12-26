@@ -124,8 +124,7 @@ class MediaExtractorTest {
             override fun sampleData(
                 dataReader: androidx.media3.common.DataReader,
                 length: Int,
-                allowEndOfInput: Boolean,
-                sampleDataPart: Int
+                allowEndOfInput: Boolean
             ): Int {
                 val buffer = ByteArray(length)
                 var read = 0
@@ -141,7 +140,8 @@ class MediaExtractorTest {
 
             override fun sampleData(
                 data: androidx.media3.common.util.ParsableByteArray,
-                length: Int
+                length: Int,
+                sampleDataPart: Int
             ) {
                 val bytes = ByteArray(length)
                 data.readBytes(bytes, 0, length)
@@ -185,8 +185,9 @@ class MediaExtractorTest {
             return count
         }
 
-        override fun readFully(target: ByteArray, offset: Int, length: Int): Boolean =
-            readFully(target, offset, length, false)
+        override fun readFully(target: ByteArray, offset: Int, length: Int) {
+            if (!readFully(target, offset, length, false)) throw EOFException()
+        }
 
         override fun readFully(
             target: ByteArray,
@@ -212,7 +213,9 @@ class MediaExtractorTest {
             return count
         }
 
-        override fun skipFully(length: Int): Boolean = skipFully(length, false)
+        override fun skipFully(length: Int) {
+            if (!skipFully(length, false)) throw EOFException()
+        }
 
         override fun skipFully(length: Int, allowEndOfInput: Boolean): Boolean {
             val skipped = skip(length)
@@ -230,8 +233,9 @@ class MediaExtractorTest {
             return count
         }
 
-        override fun peekFully(target: ByteArray, offset: Int, length: Int): Boolean =
-            peekFully(target, offset, length, false)
+        override fun peekFully(target: ByteArray, offset: Int, length: Int) {
+            if (!peekFully(target, offset, length, false)) throw EOFException()
+        }
 
         override fun peekFully(
             target: ByteArray,
@@ -247,8 +251,9 @@ class MediaExtractorTest {
             return true
         }
 
-        override fun advancePeekPosition(length: Int): Boolean =
-            advancePeekPosition(length, false)
+        override fun advancePeekPosition(length: Int) {
+            if (!advancePeekPosition(length, false)) throw EOFException()
+        }
 
         override fun advancePeekPosition(length: Int, allowEndOfInput: Boolean): Boolean {
             // Peeking is stateless here; extractors re-read from position.
