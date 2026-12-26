@@ -56,8 +56,11 @@ class OpusAudioRenderer(
 
     class Decoder(format: Format) :
         SimpleDecoder<DecoderInputBuffer, SimpleDecoderOutputBuffer, DecoderException>(
-            arrayOfNulls(INPUT_BUFFERS),
-            arrayOfNulls(OUTPUT_BUFFERS)
+            @Suppress("UNCHECKED_CAST")
+            (arrayOfNulls<DecoderInputBuffer>(INPUT_BUFFERS) as Array<DecoderInputBuffer>),
+            @Suppress("UNCHECKED_CAST")
+            (arrayOfNulls<SimpleDecoderOutputBuffer>(OUTPUT_BUFFERS)
+                as Array<SimpleDecoderOutputBuffer>)
         ), SimpleDecoderOutputBuffer.Owner<SimpleDecoderOutputBuffer> {
 
         override fun releaseOutputBuffer(outputBuffer: SimpleDecoderOutputBuffer) {
