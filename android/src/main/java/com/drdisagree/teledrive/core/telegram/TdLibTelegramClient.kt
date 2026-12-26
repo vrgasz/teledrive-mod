@@ -1373,6 +1373,7 @@ class TdLibTelegramClient(
         is TdApi.MessageVideo -> caption?.text
         is TdApi.MessagePhoto -> caption?.text
         is TdApi.MessageAnimation -> caption?.text
+        is TdApi.MessageVoiceNote -> caption?.text
         else -> null
     }
 
@@ -1444,7 +1445,42 @@ class TdLibTelegramClient(
             )
         }
 
+        // Forwarded voice notes and GIFs carry no document, but they are
+        // still files the user put in the drive channel, so index them like media.
+        is TdApi.MessageVoiceNote -> remoteDocument(
+            file = body.voiceNote.voice,
+            fileName = voiceNoteFileName(body.voiceNote.mimeType),
+            mimeType = body.voiceNote.mimeType.ifBlank { "audio/ogg" },
+            caption = body.caption?.text.orEmpty(),
+            miniThumbnail = null
+        )
+
+
+        is TdApi.MessageAnimation -> remoteDocument(
+            file = body.animation.animation,
+            fileName = body.animation.fileName.ifBlank {
+                if (body.animation.mimeType == "image/gif") "animation_$id.gif"
+                else "animation_$id.mp4"
+            },
+            mimeType = body.animation.mimeType.ifBlank { "video/mp4" },
+            caption = body.caption?.text.orEmpty(),
+            miniThumbnail = body.animation.minithumbnail?.data
+        )
+
         else -> null
+    }
+
+    private fun TdApi.Message.voiceNoteFileName(mimeType: String): String {
+        val extension = when {
+            mimeType.contains("mpeg") -> "mp3"
+            mimeType.contains("mp4") || mimeType.contains("m4a") -> "m4a"
+            mimeType.contains("wav") -> "wav"
+            else -> "ogg"
+        }
+        val stamp = java.time.Instant.ofEpochSecond(date.toLong())
+            .atZone(java.time.ZoneId.systemDefault())
+            .format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
+        return "voice-$stamp-$id.$extension"
     }
 
     private fun TdApi.Message.remoteDocument(
