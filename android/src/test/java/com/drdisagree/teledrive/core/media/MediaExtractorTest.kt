@@ -131,6 +131,14 @@ class MediaExtractorTest {
                 pending.write(bytes)
             }
 
+            override fun sampleData(
+                data: androidx.media3.common.util.ParsableByteArray,
+                length: Int,
+                sampleDataPart: Int
+            ) {
+                sampleData(data, length)
+            }
+
             override fun sampleMetadata(
                 timeUs: Long,
                 flags: Int,
