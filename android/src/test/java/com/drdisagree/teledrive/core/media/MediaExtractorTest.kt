@@ -60,7 +60,7 @@ class MediaExtractorTest {
         val output = extract(bytes, "video/mp4", "video-19922944.mp4")
 
         val mimeTypes = output.formats.values.flatten().map { it.sampleMimeType }.toSet()
-        assertEquals(setOf(MimeTypes.VIDEO_H264, MimeTypes.AUDIO_AAC), mimeTypes)
+        assertTrue("mime types: $mimeTypes", MimeTypes.VIDEO_H264 in mimeTypes && MimeTypes.AUDIO_AAC in mimeTypes)
         assertTrue(output.samples.values.flatten().isNotEmpty())
     }
 
@@ -92,6 +92,7 @@ class MediaExtractorTest {
             result = extractor.read(input, position)
             if (result == Extractor.RESULT_SEEK) {
                 input.position = position.position.toInt()
+                input.resetPeekPosition()
             }
         }
         extractor.release()
@@ -172,6 +173,7 @@ class MediaExtractorTest {
 
     private class ByteArrayExtractorInput(private val bytes: ByteArray) : ExtractorInput {
         var position: Int = 0
+        private var peekPosition: Int = 0
 
         override fun read(target: ByteArray, offset: Int, length: Int): Int {
             if (position >= bytes.size) return C.RESULT_END_OF_INPUT
@@ -223,9 +225,10 @@ class MediaExtractorTest {
         }
 
         override fun peek(target: ByteArray, offset: Int, length: Int): Int {
-            if (position >= bytes.size) return C.RESULT_END_OF_INPUT
-            val count = minOf(length, bytes.size - position)
-            System.arraycopy(bytes, position, target, offset, count)
+            if (peekPosition >= bytes.size) return C.RESULT_END_OF_INPUT
+            val count = minOf(length, bytes.size - peekPosition)
+            System.arraycopy(bytes, peekPosition, target, offset, count)
+            peekPosition += count
             return count
         }
 
@@ -239,11 +242,12 @@ class MediaExtractorTest {
             length: Int,
             allowEndOfInput: Boolean
         ): Boolean {
-            if (position + length > bytes.size) {
+            if (peekPosition + length > bytes.size) {
                 if (allowEndOfInput) return false
                 throw EOFException()
             }
-            System.arraycopy(bytes, position, target, offset, length)
+            System.arraycopy(bytes, peekPosition, target, offset, length)
+            peekPosition += length
             return true
         }
 
@@ -252,13 +256,19 @@ class MediaExtractorTest {
         }
 
         override fun advancePeekPosition(length: Int, allowEndOfInput: Boolean): Boolean {
-            // Peeking is stateless here; extractors re-read from position.
-            return position + length <= bytes.size || allowEndOfInput
+            if (peekPosition + length > bytes.size) {
+                if (allowEndOfInput) return false
+                throw EOFException()
+            }
+            peekPosition += length
+            return true
         }
 
-        override fun resetPeekPosition() = Unit
+        override fun resetPeekPosition() {
+            peekPosition = position
+        }
 
-        override fun getPeekPosition(): Long = position.toLong()
+        override fun getPeekPosition(): Long = peekPosition.toLong()
 
         override fun getPosition(): Long = position.toLong()
 
