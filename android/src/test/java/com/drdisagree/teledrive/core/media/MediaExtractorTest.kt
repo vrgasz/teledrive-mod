@@ -17,6 +17,9 @@ import java.io.EOFException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * Real container parsing on the JVM: a generated Ogg Opus voice note and an
@@ -24,6 +27,8 @@ import org.junit.Test
  * the extracted Opus packets are decoded with Concentus.
  */
 @OptIn(UnstableApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class MediaExtractorTest {
 
     @Test

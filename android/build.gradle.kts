@@ -182,6 +182,7 @@ dependencies {
     implementation(libs.concentus)
 
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
     testImplementation(libs.koin.test)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
