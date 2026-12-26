@@ -34,6 +34,7 @@ dependencyResolutionManagement {
         maven("https://jitpack.io") {
             content {
                 includeGroup("com.github.tdlibx")
+                includeGroup("com.github.jaredmdobson")
             }
         }
         maven("https://mvn.mchv.eu/repository/mchv/") {

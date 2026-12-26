@@ -197,17 +197,27 @@ class FilesViewModel(
         clearSelection()
     }
 
+    // Modifikasi: cari nama file di dalam folder + chip kategori aktif.
+    private val searchQuery = MutableStateFlow("")
+
+    fun setSearchQuery(query: String) {
+        searchQuery.value = query
+        clearSelection()
+    }
+
     private val querySpec: Flow<FileQuerySpec> =
         combine(
             settingsRepository.preferences,
             insideHidden,
             insideArchived,
-            selectedCategory
-        ) { prefs, hidden, archived, category ->
+            selectedCategory,
+            searchQuery
+        ) { prefs, hidden, archived, category, query ->
             FileQuerySpec(
                 folderId = folderId,
                 filterByFolder = true,
                 categories = category ?: emptyList(),
+                nameQuery = query.takeIf { it.isNotBlank() },
                 showHidden = hidden,
                 showArchived = archived,
                 sortField = prefs.sortField,
@@ -282,9 +292,11 @@ class FilesViewModel(
     val uiState: StateFlow<FilesUiState> = combine(
         baseUiState,
         selectedCategory,
-        fileRepository.observeStorageByCategory()
-    ) { base, category, slices ->
+        fileRepository.observeStorageByCategory(),
+        searchQuery
+    ) { base, category, slices, query ->
         base.copy(
+            searchQuery = query,
             selectedCategory = category,
             categoryCounts = slices.associate { it.category to it.fileCount }
         )
@@ -554,6 +566,17 @@ class FilesViewModel(
                     UiText.Resource(Res.string.files_queued_partial, ids.size - failures, failures)
                 }
             )
+        }
+    }
+
+    /** Modifikasi: tandai satu file untuk offline sekali tap dari daftar. */
+    fun toggleFileAvailableOffline(file: DriveFile) {
+        val available = !file.isAvailableOffline
+        viewModelScope.launch {
+            val queued = makeAvailableOffline(listOf(file.id), emptyList(), available)
+            if (queued > 0) {
+                _messages.tryEmit(UiText.Resource(Res.string.files_queued_for_download, queued))
+            }
         }
     }
 

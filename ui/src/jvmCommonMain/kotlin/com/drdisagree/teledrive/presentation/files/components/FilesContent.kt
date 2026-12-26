@@ -325,6 +325,7 @@ internal fun FilesContent(
                             )
                         },
                         onLongClick = { viewModel.toggleSelection(file.id) },
+                        onToggleOffline = { viewModel.toggleFileAvailableOffline(file) },
                         modifier = Modifier
                             .then(pointerItem(state.folders.size + index))
                             .keyboardCollectionItem(keyboard, state.folders.size + index)

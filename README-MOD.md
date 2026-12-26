@@ -21,6 +21,25 @@ Bukan aplikasi resmi Telegram dan bukan rilis resmi pembuat aslinya.
    Pesan Tersimpan sebagai drive butuh perombakan penemuan drive, indeks, dan enkripsi,
    jadi tidak dikerjakan agar tidak merusak fungsi inti.
 
+6. **Pemutar voice note**: voice note Telegram adalah Ogg Opus dan banyak HP tidak
+   punya decoder Opus bawaan, sehingga ExoPlayer gagal memutarnya. Ditambahkan
+   renderer audio Opus perangkat lunak (Concentus, port Java murni dari libopus,
+   lisensi BSD) yang didaftarkan sebelum renderer audio platform, jadi voice note
+   bisa diputar langsung di dalam aplikasi.
+7. **Pencarian per kategori**: kolom "Cari di kategori ini…" di bawah chip kategori
+   menyaring nama file di dalam folder dan chip yang sedang aktif.
+8. **Tandai offline sekali tap**: ikon pin di baris file (tampilan daftar) menandai
+   file untuk diunduh dan dibuka offline; tap lagi untuk melepasnya.
+9. **Urutkan file** (nama/ukuran/tanggal/dll) dan **sampah dengan hapus otomatis
+   30 hari** adalah fitur bawaan TeleDrive: urutan lewat ikon Sort di toolbar layar
+   File, sampah dibersihkan otomatis oleh `TrashCleanupWorker` sesuai pengaturan
+   (default 30 hari, bisa diubah di Pengaturan > Penyimpanan).
+10. **Caption metadata `td1:{...}` tidak bisa disembunyikan** tanpa merusak indeks:
+    caption itulah manifest yang dipakai membangun ulang indeks dan folder saat
+    instal ulang/login ulang. Menghapusnya membuat file tidak dikenali aplikasi.
+    Pada drive terenkripsi caption tampil sebagai `tde1:` + base64 terenkripsi
+    sehingga isinya tidak terbaca.
+
 ## Build
 
 APK arm64 dibangun lewat GitHub Actions (`.github/workflows/build-android.yml`).

@@ -74,6 +74,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
 import com.drdisagree.teledrive.core.common.SafeLog
+import com.drdisagree.teledrive.core.media.OpusAudioRenderer
 import com.drdisagree.teledrive.core.media.PipController
 import com.drdisagree.teledrive.core.media.TelegramDataSourceFactory
 import com.drdisagree.teledrive.core.media.ThumbnailModel
@@ -143,7 +144,7 @@ fun MediaPlayer(
         if (!isActivePage || holder.value != null) return@LaunchedEffect
 
         val startAt = resumePosition()
-        val renderers = DefaultRenderersFactory(context)
+        val renderers = OpusRenderersFactory(context)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
             .setMediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
@@ -598,6 +599,38 @@ private fun PlaybackException.failedDecoderName(): String? =
                 else -> null
             }
         }
+
+/**
+ * Puts the software Opus renderer ahead of the platform audio renderer so
+ * Telegram voice notes (Ogg Opus) play even on devices without a platform
+ * Opus decoder.
+ */
+@OptIn(UnstableApi::class)
+private class OpusRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
+
+    override fun buildAudioRenderers(
+        context: Context,
+        extensionRendererMode: Int,
+        mediaCodecSelector: MediaCodecSelector,
+        enableDecoderFallback: Boolean,
+        audioSink: androidx.media3.exoplayer.audio.AudioSink,
+        eventHandler: android.os.Handler,
+        eventListener: androidx.media3.exoplayer.audio.AudioRendererEventListener,
+        out: ArrayList<androidx.media3.exoplayer.Renderer>
+    ) {
+        out.add(OpusAudioRenderer(eventHandler, eventListener, audioSink))
+        super.buildAudioRenderers(
+            context,
+            extensionRendererMode,
+            mediaCodecSelector,
+            enableDecoderFallback,
+            audioSink,
+            eventHandler,
+            eventListener,
+            out
+        )
+    }
+}
 
 private fun createPlayerView(context: Context, textureSurface: Boolean): PlayerView =
     if (textureSurface) {

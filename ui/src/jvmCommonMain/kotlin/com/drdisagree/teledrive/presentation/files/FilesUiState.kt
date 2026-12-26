@@ -26,6 +26,7 @@ data class FilesUiState(
     val folderGone: Boolean = false,
     val capabilities: SelectionCapabilities = SelectionCapabilities(),
     val selectedCategory: List<FileCategory>? = null,
+    val searchQuery: String = "",
     val categoryCounts: Map<FileCategory, Int> = emptyMap()
 ) {
     val previewSequence: PreviewSequence

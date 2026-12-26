@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.OfflinePin
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +49,7 @@ fun FileListItem(
     showFavorite: Boolean = true,
     showAvailableOffline: Boolean = true,
     status: (@Composable () -> Unit)? = null,
+    onToggleOffline: (() -> Unit)? = null,
     checked: Boolean = selected,
     date: Long = file.modifiedAt
 ) {
@@ -130,7 +132,25 @@ fun FileListItem(
             )
         }
 
-        if (file.isAvailableOffline && showAvailableOffline) {
+        if (onToggleOffline != null) {
+            // Modifikasi: tandai offline sekali tap langsung dari daftar.
+            IconButton(onClick = onToggleOffline) {
+                Icon(
+                    imageVector = Icons.Filled.OfflinePin,
+                    contentDescription = if (file.isAvailableOffline) {
+                        "Hapus dari offline"
+                    } else {
+                        "Tandai untuk offline"
+                    },
+                    modifier = Modifier.size(20.dp),
+                    tint = if (file.isAvailableOffline) {
+                        MaterialTheme.colorScheme.secondary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                    }
+                )
+            }
+        } else if (file.isAvailableOffline && showAvailableOffline) {
             Spacer(Modifier.width(6.dp))
             Icon(
                 imageVector = Icons.Filled.OfflinePin,
