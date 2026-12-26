@@ -33,9 +33,14 @@ jobs:
             grep -E "^e: |error:|FAILED|AssertionError|expected|What went wrong" -A3 test.log | head -60 | while IFS= read -r line; do
               echo "::error::$line"
             done
-            find android/build -path '*test-results*' -name '*.xml' -exec grep -h -A5 '<failure' {} + | head -60 | while IFS= read -r line; do
-              echo "::error::$line"
-            done
+            python3 - <<'PYEOF'
+            import glob, xml.etree.ElementTree as ET
+            for path in glob.glob('android/build/**/test-results/**/*.xml', recursive=True):
+                for case in ET.parse(path).getroot().iter('testcase'):
+                    for failure in case.iter('failure'):
+                        text = (failure.get('message') or '') + ' ' + (failure.text or '')
+                        print('::error::' + case.get('name') + ': ' + ' '.join(text.split())[:900])
+            PYEOF
             exit 1
           }
 
