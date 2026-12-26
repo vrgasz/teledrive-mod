@@ -105,26 +105,10 @@ class MediaExtractorTest {
             }
 
             override fun sampleData(
-                input: ExtractorInput,
-                length: Int,
-                allowEndOfInput: Boolean
-            ): Int {
-                val buffer = ByteArray(length)
-                var read = 0
-                while (read < length) {
-                    val count = input.read(buffer, read, length - read)
-                    if (count == C.RESULT_END_OF_INPUT) break
-                    read += count
-                }
-                if (read == 0 && !allowEndOfInput) throw EOFException()
-                pending.write(buffer, 0, read)
-                return read
-            }
-
-            override fun sampleData(
                 dataReader: androidx.media3.common.DataReader,
                 length: Int,
-                allowEndOfInput: Boolean
+                allowEndOfInput: Boolean,
+                sampleDataPart: Int
             ): Int {
                 val buffer = ByteArray(length)
                 var read = 0
@@ -140,8 +124,7 @@ class MediaExtractorTest {
 
             override fun sampleData(
                 data: androidx.media3.common.util.ParsableByteArray,
-                length: Int,
-                sampleDataPart: Int
+                length: Int
             ) {
                 val bytes = ByteArray(length)
                 data.readBytes(bytes, 0, length)
@@ -267,10 +250,6 @@ class MediaExtractorTest {
         override fun getPosition(): Long = position.toLong()
 
         override fun getLength(): Long = bytes.size.toLong()
-
-        override fun getUri(): android.net.Uri? = null
-
-        override fun getResponseHeaders(): Map<String, List<String>> = emptyMap()
 
         override fun <E : Throwable> setRetryPosition(position: Long, e: E) {
             throw e
