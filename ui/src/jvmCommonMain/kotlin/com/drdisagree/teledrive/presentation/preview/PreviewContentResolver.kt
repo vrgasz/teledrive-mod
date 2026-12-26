@@ -96,7 +96,9 @@ class PreviewContentResolver(
                         isAudio = file.category == FileCategory.AUDIO,
                         parts = mediaParts,
                         encrypted = file.isEncrypted,
-                        chatId = file.chatId
+                        chatId = file.chatId,
+                        mimeType = file.mimeType,
+                        fileName = file.name
                     )
                 )
                 return@flow
@@ -108,7 +110,9 @@ class PreviewContentResolver(
                 emit(
                     PreviewContent.StreamedMedia(
                         remoteFileId = remoteFileId,
-                        isAudio = file.category == FileCategory.AUDIO
+                        isAudio = file.category == FileCategory.AUDIO,
+                        mimeType = file.mimeType,
+                        fileName = file.name
                     )
                 )
                 return@flow
@@ -123,7 +127,9 @@ class PreviewContentResolver(
                         isAudio = file.category == FileCategory.AUDIO,
                         parts = single,
                         encrypted = true,
-                        chatId = file.chatId
+                        chatId = file.chatId,
+                        mimeType = file.mimeType,
+                        fileName = file.name
                     )
                 )
                 return@flow
@@ -181,8 +187,8 @@ class PreviewContentResolver(
         val format = DocumentFormat.of(file.name)
         return when {
             MimeTypes.isImage(file.mimeType) -> PreviewContent.Image(File(path))
-            MimeTypes.isVideo(file.mimeType) -> PreviewContent.LocalMedia(path, isAudio = false)
-            MimeTypes.isAudio(file.mimeType) -> PreviewContent.LocalMedia(path, isAudio = true)
+            MimeTypes.isVideo(file.mimeType) -> PreviewContent.LocalMedia(path, isAudio = false, mimeType = file.mimeType, fileName = file.name)
+            MimeTypes.isAudio(file.mimeType) -> PreviewContent.LocalMedia(path, isAudio = true, mimeType = file.mimeType, fileName = file.name)
             MimeTypes.isPdf(file.mimeType) -> PreviewContent.Pdf(path)
             format != null -> readDocument(format, path, file.name)
             isTextFile(file) -> readText(path)

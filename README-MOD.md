@@ -21,11 +21,15 @@ Bukan aplikasi resmi Telegram dan bukan rilis resmi pembuat aslinya.
    Pesan Tersimpan sebagai drive butuh perombakan penemuan drive, indeks, dan enkripsi,
    jadi tidak dikerjakan agar tidak merusak fungsi inti.
 
-6. **Pemutar voice note**: voice note Telegram adalah Ogg Opus dan banyak HP tidak
-   punya decoder Opus bawaan, sehingga ExoPlayer gagal memutarnya. Ditambahkan
-   renderer audio Opus perangkat lunak (Concentus, port Java murni dari libopus,
-   lisensi BSD) yang didaftarkan sebelum renderer audio platform, jadi voice note
-   bisa diputar langsung di dalam aplikasi.
+6. **Pemutar voice note & audio**: build mod sebelumnya tidak menyertakan decoder
+   FFmpeg bawaan TeleDrive, sehingga audio yang tidak didukung perangkat
+   (termasuk Opus voice note) gagal diputar. Workflow kini membangun ekstensi
+   FFmpeg Media3 dengan decoder ac3/eac3/dca/truehd/opus/vorbis/flac/alac dan
+   mengutamakannya; renderer Opus perangkat lunak Concentus tetap ada sebagai
+   cadangan terakhir. Extractor kontainer kini dipilih eksplisit dari MIME type
+   indeks (Ogg/MP4/MKV/MP3/FLAC/WAV/AAC) karena URI streaming sintetis tidak
+   punya ekstensi. Layar error pemutar menampilkan codec/MIME dan kode error
+   agar kegagalan berikutnya bisa didiagnosis dari screenshot.
 7. **Pencarian per kategori**: kolom "Cari di kategori ini…" di bawah chip kategori
    menyaring nama file di dalam folder dan chip yang sedang aktif.
 8. **Tandai offline sekali tap**: ikon pin di baris file (tampilan daftar) menandai

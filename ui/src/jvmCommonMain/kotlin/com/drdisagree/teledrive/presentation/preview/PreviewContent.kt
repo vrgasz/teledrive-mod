@@ -13,14 +13,21 @@ sealed interface PreviewContent {
     /** [model] is a file path or a ByteArray, both renderable by Coil. */
     data class Image(val model: Any) : PreviewContent
 
-    data class LocalMedia(val path: String, val isAudio: Boolean) : PreviewContent
+    data class LocalMedia(
+        val path: String,
+        val isAudio: Boolean,
+        val mimeType: String? = null,
+        val fileName: String? = null
+    ) : PreviewContent
 
     data class StreamedMedia(
         val remoteFileId: String,
         val isAudio: Boolean,
         val parts: List<MediaPart> = emptyList(),
         val encrypted: Boolean = false,
-        val chatId: Long? = null
+        val chatId: Long? = null,
+        val mimeType: String? = null,
+        val fileName: String? = null
     ) : PreviewContent
 
     data class Pdf(val path: String) : PreviewContent

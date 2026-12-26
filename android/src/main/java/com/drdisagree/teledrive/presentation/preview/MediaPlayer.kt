@@ -74,6 +74,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
 import com.drdisagree.teledrive.core.common.SafeLog
+import com.drdisagree.teledrive.core.media.MediaExtractors
 import com.drdisagree.teledrive.core.media.OpusAudioRenderer
 import com.drdisagree.teledrive.core.media.PipController
 import com.drdisagree.teledrive.core.media.TelegramDataSourceFactory
@@ -145,7 +146,7 @@ fun MediaPlayer(
 
         val startAt = resumePosition()
         val renderers = OpusRenderersFactory(context)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
             .setEnableDecoderFallback(true)
             .setMediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
                 MediaCodecSelector.DEFAULT
@@ -166,7 +167,15 @@ fun MediaPlayer(
 
             when (content) {
                 is PreviewContent.LocalMedia -> {
-                    setMediaItem(MediaItem.fromUri(Uri.fromFile(File(content.path))))
+                    val item = MediaItem.Builder()
+                        .setUri(Uri.fromFile(File(content.path)))
+                        .setMimeType(content.mimeType)
+                        .build()
+                    val source = ProgressiveMediaSource.Factory(
+                        androidx.media3.datasource.DefaultDataSource.Factory(context),
+                        MediaExtractors.factoryFor(content.mimeType, content.fileName)
+                    ).createMediaSource(item)
+                    setMediaSource(source)
                 }
 
                 is PreviewContent.StreamedMedia -> {
@@ -180,8 +189,14 @@ fun MediaPlayer(
                         dataSourceFactory.create(content.remoteFileId)
                     }
 
-                    val source = ProgressiveMediaSource.Factory(factory)
-                        .createMediaSource(MediaItem.fromUri("telegram://stream"))
+                    val item = MediaItem.Builder()
+                        .setUri("telegram://stream")
+                        .setMimeType(content.mimeType)
+                        .build()
+                    val source = ProgressiveMediaSource.Factory(
+                        factory,
+                        MediaExtractors.factoryFor(content.mimeType, content.fileName)
+                    ).createMediaSource(item)
                     setMediaSource(source)
                 }
 
@@ -250,6 +265,7 @@ fun MediaPlayer(
     }
     var decoderFailed by remember(player) { mutableStateOf(false) }
     var playbackFailed by remember(player) { mutableStateOf(false) }
+    var errorDetail by remember(player) { mutableStateOf<String?>(null) }
 
     DisposableEffect(player) {
         if (player == null) return@DisposableEffect onDispose { }
@@ -266,6 +282,19 @@ fun MediaPlayer(
             }
 
             override fun onTracksChanged(tracks: Tracks) {
+                val formats = tracks.groups.flatMap { group ->
+                    (0 until group.length).map { index ->
+                        val format = group.getTrackFormat(index)
+                        listOfNotNull(
+                            format.sampleMimeType,
+                            format.codecs,
+                            if (format.width > 0) "${format.width}x${format.height}" else null
+                        ).joinToString(" ")
+                    }
+                }.distinct()
+                if (formats.isNotEmpty()) {
+                    errorDetail = formats.joinToString(" | ")
+                }
                 if (tracks.containsType(C.TRACK_TYPE_VIDEO) &&
                     !tracks.isTypeSupported(C.TRACK_TYPE_VIDEO, true)
                 ) {
@@ -276,6 +305,14 @@ fun MediaPlayer(
 
             override fun onPlayerError(error: PlaybackException) {
                 SafeLog.w(TAG, "Playback error ${error.errorCodeName}", error)
+                val cause = generateSequence<Throwable>(error) { it.cause }
+                    .mapNotNull { it.message }
+                    .firstOrNull { it.isNotBlank() }
+                errorDetail = listOfNotNull(
+                    errorDetail,
+                    error.errorCodeName,
+                    cause
+                ).distinct().joinToString("\n")
                 when (error.errorCode) {
                     PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED -> {
                         decoderFailed = true
@@ -487,10 +524,21 @@ fun MediaPlayer(
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
-                if (playbackFailed && player != null) {
+                errorDetail?.let { detail ->
+                    Text(
+                        text = detail,
+                        modifier = Modifier.padding(top = 12.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                    )
+                }
+
+                if (player != null) {
                     Button(
                         onClick = {
                             playbackFailed = false
+                            decoderFailed = false
                             player.prepare()
                             player.play()
                         },
@@ -601,9 +649,9 @@ private fun PlaybackException.failedDecoderName(): String? =
         }
 
 /**
- * Puts the software Opus renderer ahead of the platform audio renderer so
- * Telegram voice notes (Ogg Opus) play even on devices without a platform
- * Opus decoder.
+ * Adds the software Opus renderer as a fallback behind the FFmpeg extension
+ * renderer and the platform audio renderer, so Telegram voice notes
+ * (Ogg Opus) play even on devices without a platform Opus decoder.
  */
 @OptIn(UnstableApi::class)
 private class OpusRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
@@ -618,7 +666,6 @@ private class OpusRenderersFactory(context: Context) : DefaultRenderersFactory(c
         eventListener: androidx.media3.exoplayer.audio.AudioRendererEventListener,
         out: ArrayList<androidx.media3.exoplayer.Renderer>
     ) {
-        out.add(OpusAudioRenderer(eventHandler, eventListener, audioSink))
         super.buildAudioRenderers(
             context,
             extensionRendererMode,
@@ -629,6 +676,9 @@ private class OpusRenderersFactory(context: Context) : DefaultRenderersFactory(c
             eventListener,
             out
         )
+        // Last resort only: the FFmpeg extension renderer (preferred above)
+        // and the platform decoder get first claim on Opus tracks.
+        out.add(OpusAudioRenderer(eventHandler, eventListener, audioSink))
     }
 }
 
