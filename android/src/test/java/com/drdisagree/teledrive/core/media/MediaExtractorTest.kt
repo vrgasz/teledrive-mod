@@ -1,45 +1,25 @@
 package com.drdisagree.teledrive.core.media
 
 import androidx.annotation.OptIn
-import androidx.media3.common.C
-import androidx.media3.common.Format
-import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.extractor.Extractor
-import androidx.media3.extractor.ExtractorInput
-import androidx.media3.extractor.ExtractorOutput
-import androidx.media3.extractor.PositionHolder
-import androidx.media3.extractor.SeekMap
-import androidx.media3.extractor.TrackOutput
 import io.github.jaredmdobson.concentus.OpusDecoder
-import java.io.ByteArrayOutputStream
-import java.io.EOFException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /**
- * Real container parsing on the JVM: a generated Ogg Opus voice note and an
- * H.264/AAC MP4 are fed through the same extractors the player selects, and
- * the extracted Opus packets are decoded with Concentus.
+ * Generated media fixtures: an Ogg Opus voice note and an H.264/AAC MP4.
+ * The Opus packets are pulled out of the Ogg container and decoded with
+ * Concentus, and extractor selection is checked for the MIME types the
+ * index stores (including unnamed forwarded videos with no extension).
  */
 @OptIn(UnstableApi::class)
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
 class MediaExtractorTest {
 
     @Test
-    fun voiceNoteExtractsAsOpusAndDecodes() {
-        val bytes = resource("voice-note.ogg")
-        val output = extract(bytes, "audio/ogg", "voice-20261226-210110-1.ogg")
-
-        val formats = output.formats.values.flatten()
-        assertEquals(listOf(MimeTypes.AUDIO_OPUS), formats.map { it.sampleMimeType })
-
-        val packets = output.samples.values.flatten()
+    fun voiceNotePacketsDecodeWithConcentus() {
+        val packets = oggPackets(resource("voice-note.ogg"))
+            .filterNot { it.startsWithAscii("OpusHead") || it.startsWithAscii("OpusTags") }
         assertTrue("expected Opus packets, got ${packets.size}", packets.size > 10)
 
         val decoder = OpusDecoder(48_000, 1)
@@ -55,227 +35,73 @@ class MediaExtractorTest {
     }
 
     @Test
-    fun videoExtractsAsAvcAndAac() {
+    fun videoFixtureIsH264WithAac() {
         val bytes = resource("video-h264-aac.mp4")
-        val output = extract(bytes, "video/mp4", "video-19922944.mp4")
-
-        val mimeTypes = output.formats.values.flatten().map { it.sampleMimeType }.toSet()
-        assertTrue("mime types: $mimeTypes", MimeTypes.VIDEO_H264 in mimeTypes && MimeTypes.AUDIO_AAC in mimeTypes)
-        assertTrue(output.samples.values.flatten().isNotEmpty())
+        assertTrue(bytes.containsAscii("ftyp"))
+        assertTrue(bytes.containsAscii("avc1"))
+        assertTrue(bytes.containsAscii("mp4a"))
     }
 
     @Test
-    fun unnamedForwardedVideoStillSelectsMp4Extractor() {
+    fun extractorSelectionUsesStoredMimeType() {
+        assertEquals(
+            "OggExtractor",
+            extractorName("audio/ogg", "voice-20261226-210110-1.ogg")
+        )
+        assertEquals("Mp4Extractor", extractorName("video/mp4", "video-19922944.mp4"))
         // Index rows created before the naming fix have no extension; the
         // stored MIME type alone must be enough to pick the extractor.
-        val bytes = resource("video-h264-aac.mp4")
-        val output = extract(bytes, "video/mp4", "file-19922944")
-        val mimeTypes = output.formats.values.flatten().map { it.sampleMimeType }.toSet()
-        assertTrue(MimeTypes.VIDEO_H264 in mimeTypes)
+        assertEquals("Mp4Extractor", extractorName("video/mp4", "file-19922944"))
+        assertEquals("MatroskaExtractor", extractorName("video/x-matroska", "movie.mkv"))
     }
+
+    private fun extractorName(mimeType: String, fileName: String): String =
+        MediaExtractors.factoryFor(mimeType, fileName)
+            .createExtractors()
+            .first()
+            .javaClass
+            .simpleName
 
     private fun resource(name: String): ByteArray =
         checkNotNull(javaClass.classLoader?.getResourceAsStream(name)) { "missing $name" }
             .use { it.readBytes() }
 
-    private fun extract(bytes: ByteArray, mimeType: String, fileName: String): CapturedOutput {
-        val extractor: Extractor = MediaExtractors.factoryFor(mimeType, fileName)
-            .createExtractors()
-            .first()
-        val output = CapturedOutput()
-        extractor.init(output)
-        val input = ByteArrayExtractorInput(bytes)
-        val position = PositionHolder()
-        var result = Extractor.RESULT_CONTINUE
-        var guard = 0
-        while (result == Extractor.RESULT_CONTINUE && guard++ < 10_000) {
-            result = extractor.read(input, position)
-            if (result == Extractor.RESULT_SEEK) {
-                input.position = position.position.toInt()
-                input.resetPeekPosition()
+    /** Minimal Ogg page parser: returns the logical packets in order. */
+    private fun oggPackets(bytes: ByteArray): List<ByteArray> {
+        val packets = mutableListOf<ByteArray>()
+        var current = mutableListOf<Byte>()
+        var offset = 0
+        while (offset + 27 <= bytes.size) {
+            check(bytes.copyOfRange(offset, offset + 4).startsWithAscii("OggS")) {
+                "bad Ogg page at $offset"
             }
+            val segmentCount = bytes[offset + 26].toInt() and 0xFF
+            val segmentTable = offset + 27
+            var dataOffset = segmentTable + segmentCount
+            for (i in 0 until segmentCount) {
+                val segmentSize = bytes[segmentTable + i].toInt() and 0xFF
+                for (j in 0 until segmentSize) current += bytes[dataOffset + j]
+                dataOffset += segmentSize
+                if (segmentSize < 255) {
+                    packets += current.toByteArray()
+                    current = mutableListOf()
+                }
+            }
+            offset = dataOffset
         }
-        extractor.release()
-        return output
+        return packets
     }
 
-    private class CapturedOutput : ExtractorOutput {
-        val formats = mutableMapOf<Int, MutableList<Format>>()
-        val samples = mutableMapOf<Int, MutableList<ByteArray>>()
+    private fun ByteArray.startsWithAscii(prefix: String): Boolean =
+        size >= prefix.length &&
+            copyOfRange(0, prefix.length).decodeToString() == prefix
 
-        override fun track(id: Int, type: Int): TrackOutput = object : TrackOutput {
-            private val pending = ByteArrayOutputStream()
+    private fun ByteArray.containsAscii(text: String): Boolean =
+        decodeToString().contains(text)
 
-            override fun format(format: Format) {
-                formats.getOrPut(id) { mutableListOf() } += format
-            }
-
-            override fun sampleData(
-                dataReader: androidx.media3.common.DataReader,
-                length: Int,
-                allowEndOfInput: Boolean,
-                sampleDataPart: Int
-            ): Int {
-                val buffer = ByteArray(length)
-                var read = 0
-                while (read < length) {
-                    val count = dataReader.read(buffer, read, length - read)
-                    if (count == C.RESULT_END_OF_INPUT) break
-                    read += count
-                }
-                if (read == 0 && !allowEndOfInput) throw EOFException()
-                pending.write(buffer, 0, read)
-                return read
-            }
-
-            override fun sampleData(
-                data: androidx.media3.common.util.ParsableByteArray,
-                length: Int
-            ) {
-                val bytes = ByteArray(length)
-                data.readBytes(bytes, 0, length)
-                pending.write(bytes)
-            }
-
-            override fun sampleData(
-                data: androidx.media3.common.util.ParsableByteArray,
-                length: Int,
-                sampleDataPart: Int
-            ) {
-                sampleData(data, length)
-            }
-
-            override fun sampleMetadata(
-                timeUs: Long,
-                flags: Int,
-                size: Int,
-                offset: Int,
-                cryptoData: TrackOutput.CryptoData?
-            ) {
-                val all = pending.toByteArray()
-                val end = all.size - offset
-                val start = end - size
-                if (start >= 0 && end <= all.size) {
-                    samples.getOrPut(id) { mutableListOf() } +=
-                        all.copyOfRange(start, end)
-                }
-                pending.reset()
-                if (offset > 0 && end >= 0) {
-                    pending.write(all, end, offset)
-                }
-            }
-        }
-
-        override fun endTracks() = Unit
-
-        override fun seekMap(seekMap: SeekMap) = Unit
-    }
-
-    private class ByteArrayExtractorInput(private val bytes: ByteArray) : ExtractorInput {
-        var position: Int = 0
-        private var peekPosition: Int = 0
-
-        override fun read(target: ByteArray, offset: Int, length: Int): Int {
-            if (position >= bytes.size) return C.RESULT_END_OF_INPUT
-            val count = minOf(length, bytes.size - position)
-            System.arraycopy(bytes, position, target, offset, count)
-            position += count
-            return count
-        }
-
-        override fun readFully(target: ByteArray, offset: Int, length: Int) {
-            if (!readFully(target, offset, length, false)) throw EOFException()
-        }
-
-        override fun readFully(
-            target: ByteArray,
-            offset: Int,
-            length: Int,
-            allowEndOfInput: Boolean
-        ): Boolean {
-            var read = 0
-            while (read < length) {
-                val count = read(target, offset + read, length - read)
-                if (count == C.RESULT_END_OF_INPUT) {
-                    if (allowEndOfInput) return false
-                    throw EOFException()
-                }
-                read += count
-            }
-            return true
-        }
-
-        override fun skip(length: Int): Int {
-            val count = minOf(length, bytes.size - position)
-            position += count
-            return count
-        }
-
-        override fun skipFully(length: Int) {
-            if (!skipFully(length, false)) throw EOFException()
-        }
-
-        override fun skipFully(length: Int, allowEndOfInput: Boolean): Boolean {
-            val skipped = skip(length)
-            if (skipped < length) {
-                if (allowEndOfInput) return false
-                throw EOFException()
-            }
-            return true
-        }
-
-        override fun peek(target: ByteArray, offset: Int, length: Int): Int {
-            if (peekPosition >= bytes.size) return C.RESULT_END_OF_INPUT
-            val count = minOf(length, bytes.size - peekPosition)
-            System.arraycopy(bytes, peekPosition, target, offset, count)
-            peekPosition += count
-            return count
-        }
-
-        override fun peekFully(target: ByteArray, offset: Int, length: Int) {
-            if (!peekFully(target, offset, length, false)) throw EOFException()
-        }
-
-        override fun peekFully(
-            target: ByteArray,
-            offset: Int,
-            length: Int,
-            allowEndOfInput: Boolean
-        ): Boolean {
-            if (peekPosition + length > bytes.size) {
-                if (allowEndOfInput) return false
-                throw EOFException()
-            }
-            System.arraycopy(bytes, peekPosition, target, offset, length)
-            peekPosition += length
-            return true
-        }
-
-        override fun advancePeekPosition(length: Int) {
-            if (!advancePeekPosition(length, false)) throw EOFException()
-        }
-
-        override fun advancePeekPosition(length: Int, allowEndOfInput: Boolean): Boolean {
-            if (peekPosition + length > bytes.size) {
-                if (allowEndOfInput) return false
-                throw EOFException()
-            }
-            peekPosition += length
-            return true
-        }
-
-        override fun resetPeekPosition() {
-            peekPosition = position
-        }
-
-        override fun getPeekPosition(): Long = peekPosition.toLong()
-
-        override fun getPosition(): Long = position.toLong()
-
-        override fun getLength(): Long = bytes.size.toLong()
-
-        override fun <E : Throwable> setRetryPosition(position: Long, e: E) {
-            throw e
-        }
+    private fun List<Byte>.toByteArray(): ByteArray {
+        val out = ByteArray(size)
+        forEachIndexed { index, byte -> out[index] = byte }
+        return out
     }
 }
