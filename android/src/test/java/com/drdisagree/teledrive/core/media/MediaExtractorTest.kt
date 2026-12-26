@@ -97,7 +97,7 @@ class MediaExtractorTest {
             copyOfRange(0, prefix.length).decodeToString() == prefix
 
     private fun ByteArray.containsAscii(text: String): Boolean =
-        decodeToString().contains(text)
+        String(this, Charsets.ISO_8859_1).contains(text)
 
     private fun List<Byte>.toByteArray(): ByteArray {
         val out = ByteArray(size)
