@@ -6,10 +6,10 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.decoder.Buffer
 import androidx.media3.decoder.CryptoConfig
 import androidx.media3.decoder.DecoderException
 import androidx.media3.decoder.DecoderInputBuffer
+import androidx.media3.decoder.DecoderOutputBuffer
 import androidx.media3.decoder.SimpleDecoder
 import androidx.media3.decoder.SimpleDecoderOutputBuffer
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
@@ -61,7 +61,7 @@ class OpusAudioRenderer(
             @Suppress("UNCHECKED_CAST")
             (arrayOfNulls<SimpleDecoderOutputBuffer>(OUTPUT_BUFFERS)
                 as Array<SimpleDecoderOutputBuffer>)
-        ), SimpleDecoderOutputBuffer.Owner<SimpleDecoderOutputBuffer> {
+        ), DecoderOutputBuffer.Owner<SimpleDecoderOutputBuffer> {
 
         override fun releaseOutputBuffer(outputBuffer: SimpleDecoderOutputBuffer) {
             super.releaseOutputBuffer(outputBuffer)
@@ -79,7 +79,7 @@ class OpusAudioRenderer(
             .setPcmEncoding(C.ENCODING_PCM_16BIT)
             .build()
 
-        private val decoder = ConcentusDecoder(SAMPLE_RATE, channelCount)
+        private var decoder = ConcentusDecoder(SAMPLE_RATE, channelCount)
         private val pcm = ShortArray(MAX_FRAME_SAMPLES * channelCount)
 
         init {
@@ -100,7 +100,7 @@ class OpusAudioRenderer(
             outputBuffer: SimpleDecoderOutputBuffer,
             reset: Boolean
         ): DecoderException? {
-            if (reset) decoder.reset()
+            if (reset) decoder = ConcentusDecoder(SAMPLE_RATE, channelCount)
 
             val data = inputBuffer.data ?: return null
             val packet = ByteArray(data.remaining())
@@ -128,7 +128,7 @@ class OpusAudioRenderer(
             out.flip()
 
             if (!isAtLeastOutputStartTimeUs(inputBuffer.timeUs)) {
-                outputBuffer.addFlag(Buffer.BUFFER_FLAG_DECODE_ONLY)
+                outputBuffer.addFlag(C.BUFFER_FLAG_DECODE_ONLY)
             }
             return null
         }
